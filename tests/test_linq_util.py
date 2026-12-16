@@ -469,3 +469,47 @@ def test_choose_composite():
 def test_choose_bad():
     with pytest.raises(SyntaxError):
         insert_linq_nodes(ast.parse('the_source.Choose()'))
+
+
+@pytest.mark.parametrize('source', [
+    'the_source.Where(lambda row: row > 0)',
+    'the_source.Select(lambda row: row.x)',
+    'the_source.SelectMany(lambda row: row.jets)',
+    'the_source.First()',
+    'the_source.Last()',
+    'the_source.ElementAt(2)',
+    'the_source.Contains(1)',
+    'the_source.Aggregate(0, lambda total, row: total + row)',
+    'the_source.Count()',
+    'the_source.Max()',
+    'the_source.Min()',
+    'the_source.Sum()',
+    'the_source.All(lambda row: row > 0)',
+    'the_source.Any(lambda row: row > 0)',
+    'the_source.Concat(other_source)',
+    'the_source.Zip()',
+    'the_source.OrderBy(lambda row: row.pt)',
+    'the_source.OrderByDescending(lambda row: row.pt)',
+    'the_source.Choose(2)',
+    'the_source.Select(lambda e: e.jets.Where(lambda j: j.pt > 30).Count()).First()',
+    'an_object.a_function(the_source.Select(lambda row: row))',
+])
+def test_remove_linq_nodes_inverts_insert_linq_nodes(source):
+    initial_ast = ast.parse(source)
+    linq_ast = insert_linq_nodes(copy.deepcopy(initial_ast))
+    assert not are_ast_nodes_equal(linq_ast, initial_ast)
+    final_ast = remove_linq_nodes(linq_ast)
+    assert_ast_nodes_are_equal(final_ast, initial_ast)
+
+
+def test_remove_linq_nodes_round_trips_through_text():
+    source = 'the_source.Where(lambda row: row.pt > 30).Select(lambda row: row.eta)'
+    text_ast = python_ast_to_text_ast(insert_linq_nodes(ast.parse(source)))
+    final_ast = remove_linq_nodes(text_ast_to_python_ast(text_ast))
+    assert ast.unparse(final_ast) == source
+
+
+def test_remove_linq_nodes_string_lambda_becomes_lambda():
+    linq_ast = insert_linq_nodes(ast.parse("the_source.Select('lambda row: row')"))
+    final_ast = remove_linq_nodes(linq_ast)
+    assert_ast_nodes_are_equal(final_ast, ast.parse('the_source.Select(lambda row: row)'))

@@ -246,7 +246,27 @@ def insert_linq_nodes(python_ast):
 
 
 class RemoveLINQNodesTransformer(ast.NodeTransformer):
-    pass
+    """Turn LINQ nodes back into ordinary method calls, ``source.Operator(args...)``.
+
+    This is the inverse of ``InsertLINQNodesTransformer``: the first field of each
+    LINQ node is the object the method is called on, and the remaining fields are
+    the call arguments, in order.
+    """
+
+    def visit_linq_node(self, node):
+        source_field, *argument_fields = node._fields
+        function = ast.Attribute(value=self.visit(getattr(node, source_field)),
+                                 attr=type(node).__name__,
+                                 ctx=ast.Load())
+        return ast.Call(func=function,
+                        args=[self.visit(getattr(node, field)) for field in argument_fields],
+                        keywords=[])
+
+
+for _operator_name in linq_operator_names:
+    setattr(RemoveLINQNodesTransformer,
+            'visit_' + _operator_name,
+            RemoveLINQNodesTransformer.visit_linq_node)
 
 
 def remove_linq_nodes(python_ast):
